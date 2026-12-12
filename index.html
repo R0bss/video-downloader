@@ -2,29 +2,71 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src https: data:">
 <style>
   body { font-family: -apple-system, sans-serif; margin: 0; padding: 20px; background: #1e1e1e; color: #eee; }
-  .row { display: flex; gap: 8px; margin-bottom: 10px; }
-  input, select, button { padding: 8px; border-radius: 6px; border: 1px solid #444; background: #2b2b2b; color: #eee; font-size: 14px; }
-  input { flex: 1; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+  input[type=text], select, button { padding: 8px; border-radius: 6px; border: 1px solid #444; background: #2b2b2b; color: #eee; font-size: 14px; }
+  input[type=text] { flex: 1; min-width: 0; }
+  input.time { flex: none; width: 80px; }
+  label { font-size: 13px; color: #bbb; display: flex; align-items: center; gap: 4px; }
   button { cursor: pointer; }
   button.main { background: #3b82f6; border-color: #3b82f6; }
-  #folder { color: #999; font-size: 13px; align-self: center; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .item { background: #2b2b2b; border-radius: 8px; padding: 10px; margin-top: 10px; }
+  #folder { color: #999; font-size: 13px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item { background: #2b2b2b; border-radius: 8px; padding: 10px; margin-top: 10px; display: flex; gap: 10px; }
+  .thumb { width: 96px; height: 54px; object-fit: cover; border-radius: 4px; background: #111; flex: none; }
+  .body { flex: 1; min-width: 0; }
   .top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
-  .url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  progress { width: 100%; margin-top: 8px; }
+  .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .actions button { padding: 4px 8px; font-size: 12px; margin-left: 4px; }
+  progress { width: 100%; margin-top: 6px; }
+  .msg { font-size: 12px; margin-top: 4px; color: #aaa; }
   .erro { color: #f87171; } .concluido { color: #4ade80; }
+  .dd { position: relative; }
+  .menu { position: absolute; top: 100%; left: 0; z-index: 10; margin-top: 4px; min-width: 100%; white-space: nowrap; background: #2b2b2b; border: 1px solid #444; border-radius: 6px; padding: 4px 0; }
+  .menu div { padding: 6px 12px; font-size: 14px; cursor: pointer; }
+  .menu div:hover { background: #3b82f6; }
+  .menu .group { color: #888; font-size: 11px; cursor: default; }
+  .menu .group:hover { background: none; }
+  footer { margin-top: 16px; font-size: 12px; color: #888; display: flex; gap: 12px; align-items: center; }
+  footer button { padding: 3px 8px; font-size: 12px; }
 </style>
 </head>
 <body>
   <div class="row">
-    <input id="url" placeholder="Cole a URL (Twitch, YouTube, ...)">
-    <select id="mode">
-      <option value="video">Melhor video (MP4)</option>
-      <option value="audio">So audio (MP3)</option>
+    <input type="text" id="url" placeholder="Cole a URL (Twitch, YouTube, ...)">
+  </div>
+  <div class="row">
+    <select id="format">
+      <optgroup label="Video">
+        <option value="video:mp4">MP4</option>
+        <option value="video:mkv">MKV</option>
+      </optgroup>
+      <optgroup label="Audio">
+        <option value="audio:mp3">MP3</option>
+        <option value="audio:m4a">M4A (AAC)</option>
+        <option value="audio:opus">Opus</option>
+        <option value="audio:flac">FLAC (sem perda)</option>
+        <option value="audio:wav">WAV</option>
+      </optgroup>
     </select>
+    <select id="height">
+      <option value="best">Melhor qualidade</option>
+      <option value="1080">ate 1080p</option>
+      <option value="720">ate 720p</option>
+      <option value="480">ate 480p</option>
+    </select>
+    <select id="cookies" title="Usa o login do navegador para videos privados ou de assinantes">
+      <option value="">Sem cookies</option>
+      <option value="safari">Cookies: Safari</option>
+      <option value="chrome">Cookies: Chrome</option>
+      <option value="firefox">Cookies: Firefox</option>
+    </select>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="playlist"> Playlist inteira</label>
+    <label>Trecho de <input type="text" class="time" id="start" placeholder="0:00"></label>
+    <label>ate <input type="text" class="time" id="end" placeholder="fim"></label>
   </div>
   <div class="row">
     <button id="pick">Escolher pasta</button>
@@ -32,14 +74,58 @@
     <button id="add" class="main">Baixar</button>
   </div>
   <div id="list"></div>
+  <footer>
+    <span id="version">yt-dlp ...</span>
+    <button id="update">Atualizar yt-dlp</button>
+    <button id="clear">Limpar historico</button>
+  </footer>
 
 <script>
   const $ = (id) => document.getElementById(id)
+  const els = {}
+  const FIELDS = ['format', 'height', 'cookies']
   let folder = localStorage.getItem('folder') || ''
-  let nextId = 1
-  const items = {}
+  // historico: o que estava em andamento quando o app fechou vira "cancelado"
+  let items = JSON.parse(localStorage.getItem('items') || '[]')
+    .map((i) => (['fila', 'baixando'].includes(i.status) ? { ...i, status: 'cancelado' } : i))
+  const save = () => localStorage.setItem('items', JSON.stringify(items.slice(0, 50)))
 
   $('folder').textContent = folder || 'Nenhuma pasta escolhida'
+  FIELDS.forEach((f) => {
+    $(f).value = localStorage.getItem(f) || $(f).value
+    $(f).onchange = () => localStorage.setItem(f, $(f).value)
+  })
+
+  // select nativo abre o popup na tela principal do Mac; este menu fica dentro da janela
+  document.querySelectorAll('select').forEach((sel) => {
+    const wrap = document.createElement('div')
+    const btn = document.createElement('button')
+    const menu = document.createElement('div')
+    wrap.className = 'dd'
+    menu.className = 'menu'
+    menu.hidden = true
+    btn.title = sel.title
+    sel.before(wrap)
+    wrap.append(btn, menu, sel)
+    sel.hidden = true
+    const refresh = () => { btn.textContent = sel.selectedOptions[0].textContent + ' \u25be' }
+    for (const el of sel.querySelectorAll('optgroup, option')) {
+      const row = document.createElement('div')
+      if (el.tagName === 'OPTGROUP') { row.className = 'group'; row.textContent = el.label }
+      else {
+        row.textContent = el.textContent
+        row.onclick = () => { sel.value = el.value; sel.dispatchEvent(new Event('change')); refresh() }
+      }
+      menu.append(row)
+    }
+    btn.onclick = (e) => { e.stopPropagation(); const open = menu.hidden; document.querySelectorAll('.menu').forEach((m) => (m.hidden = true)); menu.hidden = !open }
+    refresh()
+  })
+  document.addEventListener('click', () => document.querySelectorAll('.menu').forEach((m) => (m.hidden = true)))
+
+  const toggleHeight = () => { $('height').parentElement.hidden = $('format').value.startsWith('audio') }
+  $('format').addEventListener('change', toggleHeight)
+  toggleHeight()
 
   $('pick').onclick = async () => {
     const f = await api.pickFolder()
@@ -49,41 +135,87 @@
     $('folder').textContent = f
   }
 
+  // ao voltar para a janela com a caixa vazia, sugere a URL copiada
+  window.onfocus = async () => {
+    const text = (await api.clipboard()).trim()
+    if (!$('url').value && /^https?:\/\/\S+$/.test(text)) $('url').value = text
+  }
+  $('url').onkeydown = (e) => { if (e.key === 'Enter') $('add').click() }
+
+  const draw = (it) => {
+    const el = els[it.id]
+    el.innerHTML = '<img class="thumb"><div class="body"><div class="top"><span class="title"></span><span class="actions"></span></div><progress max="100"></progress><div class="msg"></div></div>'
+    const thumb = el.querySelector('.thumb')
+    if (it.thumb && it.thumb.startsWith('https://')) thumb.src = it.thumb
+    el.querySelector('.title').textContent = it.title || it.opts.url
+    el.querySelector('progress').value = it.percent || 0
+    const msg = el.querySelector('.msg')
+    msg.className = 'msg ' + it.status
+    msg.textContent = { fila: 'Na fila', baixando: 'Baixando...', concluido: 'Concluido', cancelado: 'Cancelado', erro: it.error }[it.status]
+
+    const actions = el.querySelector('.actions')
+    const btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; actions.append(b) }
+    if (['fila', 'baixando'].includes(it.status)) btn('Cancelar', () => api.cancel(it.id))
+    if (it.status === 'concluido' && it.file) btn('Abrir pasta', () => api.reveal(it.file))
+    if (['erro', 'cancelado'].includes(it.status)) btn('Tentar de novo', () => launch(it))
+  }
+
+  const place = (it, top) => {
+    els[it.id] = document.createElement('div')
+    els[it.id].className = 'item'
+    $('list')[top ? 'prepend' : 'append'](els[it.id])
+    draw(it)
+  }
+
+  const launch = (it) => {
+    Object.assign(it, { status: 'fila', percent: 0, error: '' })
+    draw(it)
+    api.start({ id: it.id, ...it.opts })
+  }
+
+  const isTime = (t) => !t || /^[\d:.]+$/.test(t)
+
   $('add').onclick = () => {
     const url = $('url').value.trim()
+    const start = $('start').value.trim()
+    const end = $('end').value.trim()
     if (!/^https?:\/\//.test(url)) return alert('Cole uma URL valida (http/https).')
     if (!folder) return alert('Escolha a pasta de destino.')
-    const id = nextId++
-    const el = document.createElement('div')
-    el.className = 'item'
-    el.innerHTML = '<div class="top"><span class="url"></span><span class="actions"></span></div><progress max="100" value="0"></progress><div class="msg"></div>'
-    el.querySelector('.url').textContent = url
-    $('list').prepend(el)
-    items[id] = el
-    api.start({ id, url, folder, mode: $('mode').value })
+    if (!isTime(start) || !isTime(end)) return alert('Trecho: use o formato 10:30 ou 1:02:30.')
+    const it = {
+      id: Date.now(),
+      opts: { url, folder, format: $('format').value, height: $('height').value, cookies: $('cookies').value, playlist: $('playlist').checked, start, end },
+    }
+    items.unshift(it)
+    place(it, true)
+    launch(it)
     $('url').value = ''
   }
 
-  api.onJob(({ id, status, percent, error, file }) => {
-    const el = items[id]
-    const bar = el.querySelector('progress')
-    const msg = el.querySelector('.msg')
-    const actions = el.querySelector('.actions')
-    if (percent !== undefined) bar.value = percent
-    if (status === 'baixando') {
-      actions.innerHTML = '<button>Cancelar</button>'
-      actions.firstChild.onclick = () => api.cancel(id)
-      msg.textContent = 'Baixando...'
-    } else if (status) {
-      msg.className = 'msg ' + status
-      msg.textContent = { concluido: 'Concluido', cancelado: 'Cancelado', erro: error }[status]
-      actions.innerHTML = ''
-      if (status === 'concluido' && file) {
-        actions.innerHTML = '<button>Abrir pasta</button>'
-        actions.firstChild.onclick = () => api.reveal(file)
-      }
-    }
+  api.onJob(({ id, ...patch }) => {
+    const it = items.find((i) => i.id === id)
+    Object.assign(it, patch)
+    // so o percentual mudou: atualiza a barra sem redesenhar
+    if (Object.keys(patch).join() === 'percent') els[id].querySelector('progress').value = patch.percent
+    else draw(it)
+    if (['concluido', 'cancelado', 'erro'].includes(it.status)) save()
   })
+
+  items.forEach((it) => place(it, false))
+
+  api.version().then((v) => { $('version').textContent = v ? `yt-dlp ${v}` : 'yt-dlp nao encontrado' })
+  $('update').onclick = async () => {
+    $('update').disabled = true
+    $('version').textContent = 'Atualizando yt-dlp...'
+    const r = await api.update()
+    $('version').textContent = r.error || `yt-dlp ${r.version}`
+    $('update').disabled = false
+  }
+  $('clear').onclick = () => {
+    items = items.filter((it) => ['fila', 'baixando'].includes(it.status))
+    Object.keys(els).forEach((id) => { if (!items.some((i) => i.id == id)) { els[id].remove(); delete els[id] } })
+    save()
+  }
 </script>
 </body>
 </html>

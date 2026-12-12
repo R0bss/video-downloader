@@ -25,9 +25,13 @@ Saída em `dist/` (`.dmg` e `mac-arm64/Video Downloader.app`). Build sem assinat
 
 ## Usar
 
-1. Cole a URL.
-2. Escolha **Melhor vídeo (MP4)** ou **Só áudio (MP3)**.
-3. Escolha a pasta de destino (fica salva).
-4. **Baixar**. Cada download tem barra de progresso, **Cancelar** e **Abrir pasta** ao terminar.
+1. Cole a URL (ao voltar para a janela, a URL copiada é sugerida; Enter também baixa).
+2. Escolha o formato: vídeo (MP4, MKV) ou áudio (MP3, M4A, Opus, FLAC, WAV) e a qualidade máxima.
+3. Opcional: **Playlist inteira** (salva numa subpasta com o nome da playlist), **Trecho** (ex.: de `10:00` até `25:00`, bom para VODs longos) e **Cookies** do navegador, para vídeos privados ou de assinantes que você tem acesso.
+4. Escolha a pasta de destino (fica salva) e clique em **Baixar**.
 
-Erros comuns (URL não suportada, vídeo privado, sem rede, yt-dlp ausente) aparecem em português no item. Se um site parar de funcionar: `brew upgrade yt-dlp`.
+Até 2 downloads rodam ao mesmo tempo; os outros esperam na fila. Cada item mostra miniatura, título e progresso, com **Cancelar**, **Abrir pasta** e **Tentar de novo**. O histórico fica salvo entre aberturas, e o macOS avisa quando um download termina.
+
+Fechar a janela só esconde o app: ele continua na barra de menus (clique no ícone para abrir/esconder; botão direito > Sair).
+
+Erros comuns (URL não suportada, vídeo privado, sem rede, yt-dlp ausente) aparecem em português no item. Se um site parar de funcionar, use **Atualizar yt-dlp** no rodapé (roda `brew upgrade yt-dlp`).
