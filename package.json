@@ -1,0 +1,29 @@
+{
+  "name": "video-downloader",
+  "version": "1.0.0",
+  "description": "Baixador de videos (yt-dlp + ffmpeg) para macOS",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac dmg"
+  },
+  "build": {
+    "appId": "local.videodownloader",
+    "productName": "Video Downloader",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "assets/**"
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "target": "dmg",
+      "identity": null
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 20px; background: #1e1e1e; color: #eee; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  input, select, button { padding: 8px; border-radius: 6px; border: 1px solid #444; background: #2b2b2b; color: #eee; font-size: 14px; }
+  input { flex: 1; }
+  button { cursor: pointer; }
+  button.main { background: #3b82f6; border-color: #3b82f6; }
+  #folder { color: #999; font-size: 13px; align-self: center; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item { background: #2b2b2b; border-radius: 8px; padding: 10px; margin-top: 10px; }
+  .top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  progress { width: 100%; margin-top: 8px; }
+  .erro { color: #f87171; } .concluido { color: #4ade80; }
+</style>
+</head>
+<body>
+  <div class="row">
+    <input id="url" placeholder="Cole a URL (Twitch, YouTube, ...)">
+    <select id="mode">
+      <option value="video">Melhor video (MP4)</option>
+      <option value="audio">So audio (MP3)</option>
+    </select>
+  </div>
+  <div class="row">
+    <button id="pick">Escolher pasta</button>
+    <span id="folder"></span>
+    <button id="add" class="main">Baixar</button>
+  </div>
+  <div id="list"></div>
+
+<script>
+  const $ = (id) => document.getElementById(id)
+  let folder = localStorage.getItem('folder') || ''
+  let nextId = 1
+  const items = {}
+
+  $('folder').textContent = folder || 'Nenhuma pasta escolhida'
+
+  $('pick').onclick = async () => {
+    const f = await api.pickFolder()
+    if (!f) return
+    folder = f
+    localStorage.setItem('folder', f)
+    $('folder').textContent = f
+  }
+
+  $('add').onclick = () => {
+    const url = $('url').value.trim()
+    if (!/^https?:\/\//.test(url)) return alert('Cole uma URL valida (http/https).')
+    if (!folder) return alert('Escolha a pasta de destino.')
+    const id = nextId++
+    const el = document.createElement('div')
+    el.className = 'item'
+    el.innerHTML = '<div class="top"><span class="url"></span><span class="actions"></span></div><progress max="100" value="0"></progress><div class="msg"></div>'
+    el.querySelector('.url').textContent = url
+    $('list').prepend(el)
+    items[id] = el
+    api.start({ id, url, folder, mode: $('mode').value })
+    $('url').value = ''
+  }
+
+  api.onJob(({ id, status, percent, error, file }) => {
+    const el = items[id]
+    const bar = el.querySelector('progress')
+    const msg = el.querySelector('.msg')
+    const actions = el.querySelector('.actions')
+    if (percent !== undefined) bar.value = percent
+    if (status === 'baixando') {
+      actions.innerHTML = '<button>Cancelar</button>'
+      actions.firstChild.onclick = () => api.cancel(id)
+      msg.textContent = 'Baixando...'
+    } else if (status) {
+      msg.className = 'msg ' + status
+      msg.textContent = { concluido: 'Concluido', cancelado: 'Cancelado', erro: error }[status]
+      actions.innerHTML = ''
+      if (status === 'concluido' && file) {
+        actions.innerHTML = '<button>Abrir pasta</button>'
+        actions.firstChild.onclick = () => api.reveal(file)
+      }
+    }
+  })
+</script>
+</body>
+</html>
